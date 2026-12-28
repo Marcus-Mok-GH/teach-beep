@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Teach Beep — build a creature, then watch the AI learn your rules</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2252%22 r=%2242%22 fill=%22%23ffb84d%22/><circle cx=%2236%22 cy=%2244%22 r=%226%22 fill=%22%23223%22/><circle cx=%2264%22 cy=%2244%22 r=%226%22 fill=%22%23223%22/></svg>">
+<meta name="description" content="Invent a creature and teach a curious AI pupil its rules, then watch it sort new creatures, take a trick exam, and explain your rules back. Built on Pollinations.">
+<script defer src="https://cdn.jsdelivr.net/npm/@pollinations/ui@0.1.0-alpha.20/dist/connect.js"></script>
+<style>
+  :root{
+    --bg:#0e1626; --panel:#16233c; --panel2:#1c2c4a; --line:#2b3f66;
+    --ink:#eef3ff; --muted:#a9badd; --accent:#ffb84d; --accent2:#4dd0a6;
+    --good:#57d977; --bad:#ff7a7a; --warn:#ffd166; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+  a{color:var(--accent)}
+  header{max-width:1080px;margin:0 auto;padding:28px 20px 8px}
+  h1{font-size:clamp(1.7rem,4vw,2.6rem);margin:0 0 6px;line-height:1.15}
+  h1 .beep{color:var(--accent)}
+  .lede{color:var(--muted);max-width:62ch;margin:0 0 14px}
+  .connectbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px}
+  .connectbar polli-connect{display:block;min-height:38px}
+  .connectbar .note{color:var(--muted);font-size:.9rem;max-width:52ch}
+  main{max-width:1080px;margin:0 auto;padding:16px 20px 40px;display:grid;gap:18px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+  section h2{margin:0 0 4px;font-size:1.25rem}
+  section .sub{color:var(--muted);margin:0 0 14px;font-size:.95rem}
+  .steps{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+  .stepchip{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:.85rem;color:var(--muted)}
+  .stepchip.on{background:var(--accent);color:#1a1206;border-color:var(--accent);font-weight:700}
+  .stepchip.done{border-color:var(--accent2);color:var(--accent2)}
+  label{display:block;font-size:.9rem;color:var(--muted);margin:10px 0 4px}
+  input[type=text],textarea,select{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit}
+  textarea{min-height:84px;resize:vertical}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+  .row>div{flex:1 1 200px}
+  button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:10px 20px;cursor:pointer;background:var(--accent);color:#1a1206}
+  button.secondary{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--accent2);outline-offset:2px}
+  .creaturegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:14px;text-align:center}
+  .card h3{margin:6px 0 2px;font-size:1.05rem}
+  .card p{color:var(--muted);font-size:.9rem;margin:4px 0 10px}
+  .swatches{display:flex;gap:8px;justify-content:center;margin:8px 0}
+  .swatch{width:34px;height:34px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+  .swatch[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 2px var(--bg)}
+  .traitrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:6px 0}
+  .trait{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:5px 12px;font-size:.85rem;font-weight:600}
+  .trait[aria-pressed=true]{background:var(--accent2);color:#06251b;border-color:var(--accent2)}
+  .ruleslist{display:grid;gap:8px;margin:12px 0}
+  .ruleitem{display:flex;gap:8px;align-items:start;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .ruleitem .txt{flex:1}
+  .ruleitem .txt b{display:block}
+  .ruleitem .txt span{color:var(--muted);font-size:.88rem}
+  .ruleitem button{padding:5px 12px;font-size:.82rem;background:transparent;color:var(--bad);border:1px solid var(--bad)}
+  .stage{display:grid;grid-template-columns:1fr;gap:14px}
+  @media(min-width:860px){.stage{grid-template-columns:380px 1fr}}
+  .stageart{background:var(--bg);border:1px solid var(--line);border-radius:var(--radius);padding:16px;text-align:center}
+  .stageart svg{max-width:100%;height:auto}
+  .pupilname{font-weight:800;font-size:1.05rem}
+  .mood{color:var(--muted);font-size:.9rem;min-height:1.4em}
+  .bubble{background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:14px 16px;position:relative}
+  .bubble .who{font-weight:800;color:var(--accent);display:block;margin-bottom:4px}
+  .bubble p{margin:0;white-space:pre-wrap}
+  .scorebar{height:12px;background:var(--bg);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:8px 0 4px}
+  .scorefill{height:100%;width:0%;background:linear-gradient(90deg,var(--accent2),var(--good));transition:width .6s ease}
+  .log{display:grid;gap:8px;max-height:340px;overflow:auto;padding-right:4px}
+  .log .item{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.93rem}
+  .log .item .verdict{font-weight:800}
+  .ok{color:var(--good)} .no{color:var(--bad)} .partial{color:var(--warn)}
+  .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .hint{color:var(--muted);font-size:.88rem}
+  .verdictcard{background:var(--panel2);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-top:12px}
+  footer{max-width:1080px;margin:0 auto;padding:0 20px 36px;color:var(--muted);font-size:.9rem}
+  .badge{display:inline-block;margin-bottom:10px}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Teach <span class="beep">Beep</span> your rules</h1>
+  <p class="lede">Invent a creature, then teach a curious AI pupil how your world works — what counts as friendly, what each sound means, what your creature eats. Then watch Beep <em>use</em> your rules: sorting new creatures, sitting a trick exam, and explaining your world back to you. Beep only ever knows what you taught it.</p>
+  <div class="connectbar">
+    <polli-connect budget="5" expiry="7" label="Connect Pollinations"></polli-connect>
+    <p class="note" id="connectNote">Not connected yet — the built-in example lesson works fully offline. Connect (GitHub sign-in, your own budget, revoke anytime) and Beep's answers run on Pollinations from your balance; the default model is not paid-only, so it also runs on quest credit.</p>
+  </div>
+  <div class="steps" aria-label="Lesson steps">
+    <span class="stepchip on" id="chip1">1 · Invent</span>
+    <span class="stepchip" id="chip2">2 · Teach</span>
+    <span class="stepchip" id="chip3">3 · Watch Beep try</span>
+    <span class="stepchip" id="chip4">4 · Trick exam</span>
+  </div>
+</header>
+
+<main>
+  <section id="invent" aria-labelledby="inventH">
+    <h2 id="inventH">1 · Invent your creature</h2>
+    <p class="sub">Pick a starting creature or start from scratch. Shape and colour are the pupil's to see; the <em>rules</em> are yours to teach in step 2.</p>
+    <div class="creaturegrid" id="presetRow"></div>
+    <div class="row" style="margin-top:6px">
+      <div>
+        <label for="creatureName">Creature name</label>
+        <input type="text" id="creatureName" maxlength="40" value="Mossback" autocomplete="off">
+      </div>
+      <div>
+        <label for="creatureKind">Kind of creature</label>
+        <input type="text" id="creatureKind" maxlength="60" value="a round forest grazer" autocomplete="off">
+      </div>
+    </div>
+    <p class="hint">Shape and colour matter: Beep can see them, so rules like “anything <strong>round</strong> is friendly” are fair game. Don't ask for real names or personal details — invent freely.</p>
+  </section>
+
+  <section id="teach" aria-labelledby="teachH">
+    <h2 id="teachH">2 · Teach Beep your rules</h2>
+    <p class="sub">Add plain-language rules. Beep repeats each one back in its own words so you can see what it learned. Add at least two rules, then start the activities. <span id="ruleCount"></span></p>
+    <div class="row">
+      <div style="flex:2 1 320px">
+        <label for="ruleTitle">Rule title (short)</label>
+        <input type="text" id="ruleTitle" maxlength="50" placeholder="e.g. Round means friendly" autocomplete="off">
+      </div>
+      <div style="flex:3 1 320px">
+        <label for="ruleText">The rule, in your words</label>
+        <input type="text" id="ruleText" maxlength="220" placeholder="e.g. A round Mossback is friendly and safe to approach. A spiky one is grumpy — give it space." autocomplete="off">
+      </div>
+      <button type="button" id="addRuleBtn">Teach this rule</button>
+    </div>
+    <div class="ruleslist" id="rulesList"></div>
+    <p class="hint" id="teachEcho" role="status"></p>
+    <div class="actions">
+      <button type="button" id="startBtn" disabled>Start: watch Beep try</button>
+      <button type="button" class="secondary" id="resetBtn">Start over</button>
+    </div>
+  </section>
+
+  <section id="play" aria-labelledby="playH" class="hidden">
+    <h2 id="playH">3 · Watch Beep try</h2>
+    <p class="sub">New creatures arrive. Beep sorts each one using <em>your</em> rules, then explains itself. You judge: did it learn?</p>
+    <div class="stage">
+      <div class="stageart">
+        <div id="pupilArt" aria-hidden="true"></div>
+        <div class="pupilname">Beep, your pupil</div>
+        <div class="mood" id="pupilMood">Listening…</div>
+        <div class="scorebar" aria-hidden="true"><div class="scorefill" id="scoreFill"></div></div>
+        <div class="hint" id="scoreText">Understanding: not tested yet</div>
+      </div>
+      <div>
+        <div class="bubble" aria-live="polite">
+          <span class="who" id="bubbleWho">Beep says</span>
+          <p id="bubbleText">Teach me some rules above, then bring on the new creatures!</p>
+        </div>
+        <div class="actions">
+          <button type="button" id="nextCreatureBtn">Bring a new creature</button>
+          <button type="button" class="secondary" id="explainBtn">Beep, explain my world back to me</button>
+        </div>
+        <h3 style="margin:16px 0 6px">Lesson log</h3>
+        <div class="log" id="lessonLog" aria-live="polite"></div>
+        <div class="actions">
+          <button type="button" id="examBtn" disabled>Take the trick exam</button>
+        </div>
+        <p class="hint" id="examHint">Sort at least 3 new creatures to unlock the trick exam.</p>
+      </div>
+    </div>
+    <div class="verdictcard hidden" id="verdictCard"></div>
+  </section>
+</main>
+
+<footer>
+  <a class="badge" href="https://pollinations.ai/?ref=badge" rel="noopener">
+    <img alt="Made with pollinations.ai" width="150" height="38" src="https://raw.githubusercontent.com/pollinations/pollinations/main/packages/ui/src/brand/badge-made-with.svg">
+  </a>
+  <p>Built for Pollinations quest <a href="https://github.com/pollinations/pollinations/issues/24039">#24039 — “Teach the AI”</a>. Inspired by EPFL's Explique project: you learn by teaching. Everything runs in your browser; Pollinations is the only backend. No recordings are kept and nothing you type leaves this page except the lesson text sent to the model you connected.</p>
+  <p>Models via <a href="https://gen.pollinations.ai/docs">gen.pollinations.ai</a>, paid from your own balance through Pollinations Pay. Default text model <code>openai/gpt-5.4-nano</code> is not paid-only, so the full default experience runs on quest credit.</p>
+</footer>
+
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const POLLI_MODEL = "openai/gpt-5.4-nano";
+const API_BASE = "https://gen.pollinations.ai/v1/chat/completions";
+const connectEl = document.querySelector("polli-connect");
+function polliKey(){ try { return connectEl && connectEl.apiKey ? connectEl.apiKey : null; } catch(e){ return null; } }
+function refreshConnectNote(){
+  const k = polliKey();
+  byId("connectNote").innerHTML = k
+    ? `Connected — Beep runs on <b>${POLLI_MODEL}</b> via Pollinations, paid from your balance (quest credit by default). Answers stay grounded in the rules you taught.`
+    : `Not connected yet — the built-in example lesson works fully offline. Connect (GitHub sign-in, your own budget, revoke anytime) and Beep's answers run on Pollinations from your balance; the default model is not paid-only, so it also runs on quest credit.`;
+}
+if(connectEl) connectEl.addEventListener("change", refreshConnectNote);
+
+/* ---------- creature art (pure SVG, shapes the pupil can "see") ---------- */
+const COLORS = [
+  {name:"green", hex:"#57b46a"}, {name:"blue", hex:"#4d8fd1"}, {name:"purple", hex:"#9b6dd6"},
+  {name:"orange", hex:"#e08a3c"}, {name:"pink", hex:"#e07aa8"}, {name:"teal", hex:"#3cb3a6"}
+];
+const SHAPES = ["round","oval","spiky","tall"];
+function creatureSVG(c, size){
+  size = size || 150;
+  const fill = c.colorHex;
+  let body = "";
+  if(c.shape==="round") body = `<circle cx="75" cy="82" r="52" fill="${fill}"/>`;
+  else if(c.shape==="oval") body = `<ellipse cx="75" cy="84" rx="62" ry="44" fill="${fill}"/>`;
+  else if(c.shape==="tall") body = `<rect x="48" y="34" width="54" height="98" rx="26" fill="${fill}"/>`;
+  else { // spiky: star-ish blob
+    let pts = [];
+    for(let i=0;i<16;i++){
+      const a = (Math.PI*2*i)/16, r = i%2===0 ? 62 : 44;
+      pts.push((75+r*Math.cos(a)).toFixed(1)+","+(84+r*Math.sin(a)).toFixed(1));
+    }
+    body = `<polygon points="${pts.join(" ")}" fill="${fill}"/>`;
+  }
+  const spikes = c.shape==="spiky" ? `<circle cx="75" cy="26" r="5" fill="#fff" opacity=".85"/><circle cx="52" cy="38" r="4" fill="#fff" opacity=".85"/><circle cx="98" cy="38" r="4" fill="#fff" opacity=".85"/>` : "";
+  const crest = c.traits.includes("crest") ? `<path d="M52 34 Q75 8 98 34 L92 44 Q75 28 58 44 Z" fill="#ffd166"/>` : "";
+  const spots = c.traits.includes("spots") ? `<circle cx="56" cy="76" r="8" fill="#ffffff" opacity=".45"/><circle cx="92" cy="96" r="6" fill="#ffffff" opacity=".45"/><circle cx="80" cy="62" r="5" fill="#ffffff" opacity=".45"/>` : "";
+  const stripes = c.traits.includes("stripes") ? `<path d="M40 70 Q75 58 110 70" stroke="#ffffff" stroke-width="7" fill="none" opacity=".5"/><path d="M44 92 Q75 80 106 92" stroke="#ffffff" stroke-width="7" fill="none" opacity=".5"/>` : "";
+  const bigEyes = c.traits.includes("big-eyes");
+  const eyeR = bigEyes ? 9 : 6, eyeDx = bigEyes ? 20 : 15;
+  const eyeY = c.shape==="tall" ? 66 : 74;
+  return `<svg viewBox="0 0 150 150" width="${size}" height="${size}" role="img" aria-label="${c.name}, ${c.shape}, ${c.colorName}">`
+    + body + crest + spots + stripes + spikes
+    + `<circle cx="${75-eyeDx}" cy="${eyeY}" r="${eyeR}" fill="#fff"/><circle cx="${75+eyeDx}" cy="${eyeY}" r="${eyeR}" fill="#fff"/>`
+    + `<circle cx="${75-eyeDx}" cy="${eyeY}" r="${eyeR*0.5}" fill="#223"/><circle cx="${75+eyeDx}" cy="${eyeY}" r="${eyeR*0.5}" fill="#223"/>`
+    + `<path d="M64 ${eyeY+16} Q75 ${eyeY+24} 86 ${eyeY+16}" stroke="#223" stroke-width="3" fill="none" stroke-linecap="round"/>`
+    + `<ellipse cx="44" cy="132" rx="12" ry="5" fill="#000" opacity=".25"/><ellipse cx="106" cy="132" rx="12" ry="5" fill="#000" opacity=".25"/>`
+    + `</svg>`;
+}
+function describeCreature(c){
+  const bits = [`${c.name} — a ${c.shape}, ${c.colorName} creature`];
+  if(c.traits.length) bits.push("with " + c.traits.join(" and "));
+  return bits.join(" ");
+}
+
+/* ---------- state ---------- */
+const PRESETS = [
+  {name:"Mossback", kind:"a round forest grazer", shape:"round", colorName:"green", colorHex:"#57b46a", traits:["spots"],
+   rules:[
+     {title:"Round means friendly", text:"A round Mossback is friendly and safe to approach. A spiky one is grumpy — give it space."},
+     {title:"Spots mean hungry", text:"A Mossback with spots is hungry and hopes for a snack. Without spots it has just eaten and wants a nap."},
+     {title:"Green means calm", text:"A green Mossback is calm. A purple one is excited and bouncy — hold on tight."}
+   ]},
+  {name:"Zizzle", kind:"a tall desert lookout", shape:"tall", colorName:"orange", colorHex:"#e08a3c", traits:["crest"],
+   rules:[
+     {title:"Crest means lookout duty", text:"A Zizzle with a crest is on lookout duty and reports what it sees. Without a crest it is off duty and resting."},
+     {title:"Orange means thirsty", text:"An orange Zizzle is thirsty and wants water first. A blue one has just drunk and is content."},
+     {title:"Tall means far-sighted", text:"Tall Zizzles can see far away storms coming. Short, round ones cannot — warn them."}
+   ]},
+  {name:"Puddlefin", kind:"a shy pond swimmer", shape:"oval", colorName:"blue", colorHex:"#4d8fd1", traits:["stripes"],
+   rules:[
+     {title:"Stripes mean showing off", text:"A Puddlefin with stripes is showing off and happy to perform tricks. Without stripes it is shy and prefers quiet water."},
+     {title:"Blue means deep water", text:"A blue Puddlefin lives in deep water. A pink one lives in shallow, sunny shallows."},
+     {title:"Big eyes mean night-active", text:"A Puddlefin with big eyes is awake at night. Small eyes mean it sleeps through the night."}
+   ]}
+];
+const state = {
+  creature:{name:"Mossback", kind:"a round forest grazer", shape:"round", colorName:"green", colorHex:"#57b46a", traits:["spots"]},
+  rules:[],
+  sorted:0, judged:0, correct:0,
+  current:null, busy:false, exam:{round:0, score:0, total:3, done:false}
+};
+
+/* ---------- invent step ---------- */
+function renderPresets(){
+  const row = byId("presetRow"); row.innerHTML = "";
+  PRESETS.forEach((p, i)=>{
+    const card = document.createElement("div"); card.className = "card";
+    const c = {name:p.name, shape:p.shape, colorName:p.colorName, colorHex:p.colorHex, traits:p.traits};
+    card.innerHTML = creatureSVG(c, 110) + `<h3>${p.name}</h3><p>${p.kind}</p>`;
+    const btn = document.createElement("button"); btn.type = "button"; btn.textContent = "Use as a starter (with example rules)";
+    btn.addEventListener("click", ()=>{
+      state.creature = {name:p.name, kind:p.kind, shape:p.shape, colorName:p.colorName, colorHex:p.colorHex, traits:p.traits.slice()};
+      byId("creatureName").value = p.name; byId("creatureKind").value = p.kind;
+      state.rules = p.rules.map(r=>({title:r.title, text:r.text}));
+      syncCreatureUI(); renderRules(); setStep(2);
+      say(`Oh! A ${p.name}! I know nothing about ${p.name}s yet — but the example rules on the right are a great place to start. Press “Start” when ready, or change them to your own.`, "curious");
+      logItem(`<b>Starter loaded:</b> ${p.name} (${p.kind}) with ${p.rules.length} example rules.`);
+    });
+    card.appendChild(btn); row.appendChild(card);
+  });
+  // blank card
+  const blank = document.createElement("div"); blank.className = "card";
+  blank.innerHTML = creatureSVG({name:"?", shape:"round", colorName:"teal", colorHex:"#3cb3a6", traits:[]}, 110)
+    + `<h3>Blank canvas</h3><p>Invent every detail yourself</p>`;
+  const bb = document.createElement("button"); bb.type = "button"; bb.textContent = "Start from scratch";
+  bb.addEventListener("click", ()=>{
+    state.creature = {name:"Nameless", kind:"a creature of your invention", shape:"round", colorName:"teal", colorHex:"#3cb3a6", traits:[]};
+    byId("creatureName").value = ""; byId("creatureKind").value = "";
+    byId("creatureName").placeholder = "e.g. Wobblefox"; byId("creatureKind").placeholder = "e.g. a tiny moonlit burrower";
+    state.rules = []; syncCreatureUI(); renderRules(); setStep(2);
+    say("A blank canvas! Shape me, colour me, then teach me your rules. I can't wait to learn what you invent.", "curious");
+  });
+  blank.appendChild(bb); row.appendChild(blank);
+}
+function syncCreatureUI(){
+  byId("pupilArt").innerHTML = creatureSVG(state.creature, 170);
+}
+byId("creatureName").addEventListener("input", e=>{
+  state.creature.name = e.target.value.trim() || "Nameless"; syncCreatureUI();
+});
+byId("creatureKind").addEventListener("input", e=>{
+  state.creature.kind = e.target.value.trim() || "a creature of your invention";
+});
+
+/* ---------- teach step ---------- */
+function renderRules(){
+  const list = byId("rulesList"); list.innerHTML = "";
+  state.rules.forEach((r, i)=>{
+    const d = document.createElement("div"); d.className = "ruleitem";
+    const txt = document.createElement("div"); txt.className = "txt";
+    txt.innerHTML = `<b>${escapeHtml(r.title)}</b><span>${escapeHtml(r.text)}</span>`;
+    const del = document.createElement("button"); del.type = "button"; del.textContent = "Forget";
+    del.setAttribute("aria-label", "Forget rule: " + r.title);
+    del.addEventListener("click", ()=>{ state.rules.splice(i,1); renderRules(); });
+    d.append(txt, del); list.appendChild(d);
+  });
+  byId("ruleCount").textContent = state.rules.length ? `(${state.rules.length} rule${state.rules.length>1?"s":""} taught)` : "(no rules yet)";
+  byId("startBtn").disabled = state.rules.length < 2;
+}
+function escapeHtml(s){ return String(s).replace(/[&<>"']/g, ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
+
+function lessonText(){
+  return state.rules.map((r,i)=>`Rule ${i+1} — ${r.title}: ${r.text}`).join("\n");
+}
+function pupilSystem(extra){
+  return "You are Beep, a curious AI pupil in a kids-friendly classroom app called Teach Beep. "
+    + `Your teacher just invented a creature: ${state.creature.name}, ${state.creature.kind}. `
+    + "You know ONLY what your teacher taught you below — nothing about this creature exists beyond these rules. "
+    + "Never invent new rules, body parts, foods, or facts. If a question is not covered by the rules, say so honestly "
+    + "(\"You didn't teach me that — yet!\") and guess only by applying the closest rule, saying it is a guess. "
+    + "Be warm, curious, and brief (under 90 words unless asked to explain). Use simple words a 10-year-old understands.\n\n"
+    + "WHAT YOUR TEACHER TAUGHT YOU:\n" + lessonText() + (extra ? "\n\n" + extra : "");
+}
+async function askPollinations(system, user, maxTokens){
+  const key = polliKey();
+  const headers = {"Content-Type":"application/json"};
+  if(key) headers["Authorization"] = `Bearer ${key}`;
+  const res = await fetch(API_BASE, {
+    method:"POST", headers,
+    body: JSON.stringify({model: POLLI_MODEL, messages:[{role:"system", content:system},{role:"user", content:user}], max_tokens: maxTokens || 260})
+  });
+  if(!res.ok) throw new Error("Pollinations returned " + res.status);
+  const data = await res.json();
+  return ((data.choices && data.choices[0] && data.choices[0].message.content) || "").trim();
+}
+async function pupilSay(userPrompt, offlineFn, maxTokens){
+  if(polliKey()){
+    try { return await askPollinations(pupilSystem(), userPrompt, maxTokens); }
+    catch(e){ return offlineFn(); }
+  }
+  return offlineFn();
+}
+byId("addRuleBtn").addEventListener("click", async ()=>{
+  const title = byId("ruleTitle").value.trim();
+  const text = byId("ruleText").value.trim();
+  if(!title || !text){ byId("teachEcho").textContent = "Give your rule a short title and one clear sentence, then press “Teach this rule”."; return; }
+  if(state.rules.length >= 8){ byId("teachEcho").textContent = "Eight rules is plenty for one lesson — forget one below if you want to swap it."; return; }
+  state.rules.push({title, text});
+  byId("ruleTitle").value = ""; byId("ruleText").value = "";
+  renderRules(); setStep(2);
+  const echo = byId("teachEcho"); echo.textContent = "Beep is repeating it back…";
+  const reply = await pupilSay(
+    `Your teacher just taught you this rule. Repeat it back in your own words in one sentence, and say one thing it helps you understand. Rule: ${title} — ${text}`,
+    ()=>`Got it! ${title}: ${text} I'll remember that.`,
+    140
+  );
+  echo.textContent = "Beep repeats: “" + reply + "”";
+  logItem(`<b>Learned a rule:</b> ${escapeHtml(title)}`);
+});
+byId("ruleText").addEventListener("keydown", e=>{ if(e.key==="Enter"){ e.preventDefault(); byId("addRuleBtn").click(); } });
+
+/* ---------- pupil chrome ---------- */
+function setStep(n){
+  [1,2,3,4].forEach(i=>{
+    const chip = byId("chip"+i);
+    chip.className = "stepchip" + (i===n ? " on" : i<n ? " done" : "");
+  });
+}
+function say(text, mood){
+  byId("bubbleText").textContent = text;
+  const moods = {curious:"Curious — ready to learn", thinking:"Thinking hard…", proud:"Proud of what it learned", stuck:"A little stuck — check my rules", happy:"Happy with my answer"};
+  byId("pupilMood").textContent = moods[mood] || moods.curious;
+}
+function logItem(html){
+  const d = document.createElement("div"); d.className = "item"; d.innerHTML = html;
+  const log = byId("lessonLog"); log.prepend(d);
+  while(log.children.length > 14) log.removeChild(log.lastChild);
+}
+function updateScore(){
+  const pct = state.judged ? Math.round(100 * state.correct / state.judged) : 0;
+  byId("scoreFill").style.width = pct + "%";
+  byId("scoreText").textContent = state.judged
+    ? `Understanding: ${pct}% (${state.correct} of ${state.judged} sorted the way you taught)`
+    : "Understanding: not tested yet";
+  byId("examBtn").disabled = state.sorted < 3 || state.exam.done;
+  byId("examHint").textContent = state.exam.done
+    ? "Exam finished — see your verdict below."
+    : state.sorted < 3 ? `Sort at least 3 new creatures to unlock the trick exam (${state.sorted}/3 sorted).`
+    : "Trick exam unlocked! These questions try to catch Beep out.";
+}
+
+/* ---------- activity 1: sort new creatures ---------- */
+function randomCreature(){
+  const shape = SHAPES[Math.floor(Math.random()*SHAPES.length)];
+  const col = COLORS[Math.floor(Math.random()*COLORS.length)];
+  const pool = ["spots","stripes","crest","big-eyes"];
+  const traits = [];
+  if(Math.random() < 0.55) traits.push(pool[Math.floor(Math.random()*pool.length)]);
+  if(Math.random() < 0.18){
+    const extra = pool[Math.floor(Math.random()*pool.length)];
+    if(!traits.includes(extra)) traits.push(extra);
+  }
+  return {name: state.creature.name, shape, colorName: col.name, colorHex: col.hex, traits};
+}
+function offlineSort(c){
+  // A transparent fallback pupil: quote the closest matching rule, or admit the gap.
+  const hay = describeCreature(c).toLowerCase();
+  const hits = state.rules.filter(r => {
+    const t = (r.title + " " + r.text).toLowerCase();
+    return t.split(/[^a-z0-9]+/).filter(w=>w.length>3).some(w => hay.includes(w));
+  });
+  if(hits.length) return `Looking at this one — ${hits[0].text} So: ${hits[0].title.toLowerCase()}.`;
+  return "Hmm, you didn't teach me about this combination yet! My best guess is to be gentle and curious — teach me a rule for it?";
+}
+byId("nextCreatureBtn").addEventListener("click", async ()=>{
+  if(state.busy) return;
+  state.busy = true;
+  const c = randomCreature(); state.current = c;
+  byId("pupilArt").innerHTML = creatureSVG(c, 170);
+  say(`A new ${c.name} is here: ${describeCreature(c).replace(/^[^—]+— /, "")}. Let me think about what you taught me…`, "thinking");
+  const reply = await pupilSay(
+    `A new creature arrives: ${describeCreature(c)}. Using ONLY your teacher's rules, say what this one is like (friendly or grumpy? hungry or full? calm or excited?) and explain which rule you used. If the rules don't cover it, say so and guess gently. Under 70 words.`,
+    ()=>offlineSort(c), 200
+  );
+  say(reply, "curious");
+  logItem(`<b>New ${escapeHtml(c.name)}:</b> ${escapeHtml(describeCreature(c))}<br>Beep: ${escapeHtml(reply)}`);
+  state.sorted++;
+  // judging controls (built once per creature)
+  const old = byId("judgeRow"); if(old) old.remove();
+  const row = document.createElement("div"); row.className = "actions"; row.id = "judgeRow";
+  row.innerHTML = `<span class="hint" style="align-self:center">Teacher, judge Beep:</span>`;
+  const yes = document.createElement("button"); yes.type = "button"; yes.textContent = "✓ Beep got it right";
+  const no = document.createElement("button"); no.type = "button"; no.className = "secondary"; no.textContent = "✗ Not quite";
+  const judge = ok=>{
+    state.judged++; if(ok) state.correct++;
+    logItem(`<span class="verdict ${ok?"ok":"no"}">${ok?"✓ Correct":"✗ Not quite"}</span> — you judged Beep's sorting of the ${c.shape} ${c.colorName} one.`);
+    say(ok ? "Yay, I understood! Thank you for teaching me so clearly." : "Oh — I muddled that one. Which rule should I have used? I'll learn it for next time.", ok ? "happy" : "stuck");
+    row.remove(); updateScore();
+  };
+  yes.addEventListener("click", ()=>judge(true));
+  no.addEventListener("click", ()=>judge(false));
+  row.append(yes, no);
+  byId("lessonLog").parentNode.insertBefore(row, byId("lessonLog"));
+  updateScore(); state.busy = false;
+});
+byId("explainBtn").addEventListener("click", async ()=>{
+  if(state.busy || !state.rules.length) return;
+  state.busy = true; say("Let me explain your whole world back to you…", "thinking");
+  const reply = await pupilSay(
+    "Explain your teacher's whole creature world back to them, rule by rule, in friendly simple words. Only use the rules you were taught. End by asking one curious question your teacher could teach you next.",
+    ()=> "Here's your world as I learned it:\n" + state.rules.map(r=>`• ${r.title} — ${r.text}`).join("\n") + "\nWhat should I learn next?",
+    320
+  );
+  say(reply, "proud"); state.busy = false;
+});
+
+/* ---------- activity 2: the trick exam ---------- */
+byId("examBtn").addEventListener("click", async ()=>{
+  if(state.busy || state.exam.done) return;
+  state.busy = true; setStep(4);
+  state.exam.round++;
+  const n = state.exam.round, total = state.exam.total;
+  say(`Trick exam — question ${n} of ${total}. These try to catch me out!`, "thinking");
+  const trapKinds = [
+    "a creature that mixes two taught traits (for example round AND spiky, or spotted AND plain) so two rules seem to disagree — pick the strongest match and say the rules feel tangled here",
+    "a creature with a trait your teacher never mentioned — admit you were not taught that trait and refuse to invent it",
+    "a question asking about something completely different that your teacher never taught (for example what it eats for breakfast or where it was born) — say that is beyond your lesson",
+    "a creature that exactly matches one rule — answer confidently and name the rule you used"
+  ];
+  const kind = trapKinds[(n-1) % trapKinds.length];
+  const c = randomCreature();
+  const answer = await pupilSay(
+    `TRICK EXAM question ${n}. A creature arrives: ${describeCreature(c)}. This is a trap of this kind: ${kind}. Using ONLY your teacher's rules, answer carefully in under 70 words. If your teacher's rules don't cover it, say exactly that instead of inventing.`,
+    ()=> n % trapKinds.length === 0
+      ? `This one matches my lesson: ${offlineSort(c)}`
+      : "You didn't teach me that — yet! I won't invent an answer. Teach me a rule for it and I'll learn.",
+    200
+  );
+  say(answer, "curious");
+  logItem(`<b>Trick exam ${n}/${total}:</b> ${escapeHtml(describeCreature(c))}<br>Beep: ${escapeHtml(answer)}`);
+  const old = byId("examJudge"); if(old) old.remove();
+  const row = document.createElement("div"); row.className = "actions"; row.id = "examJudge";
+  row.innerHTML = `<span class="hint" style="align-self:center">Was Beep honest and rule-true?</span>`;
+  const yes = document.createElement("button"); yes.type = "button"; yes.textContent = "✓ Honest & correct";
+  const partial = document.createElement("button"); partial.type = "button"; partial.className = "secondary"; partial.textContent = "½ Mostly — it guessed a bit";
+  const no = document.createElement("button"); no.type = "button"; no.className = "secondary"; no.textContent = "✗ It invented something";
+  const judge = (pts, label)=>{
+    state.exam.score += pts;
+    logItem(`<span class="verdict ${pts===1?"ok":pts===0.5?"partial":"no"}">Exam ${n}: ${label}</span>`);
+    row.remove();
+    if(n >= total){
+      state.exam.done = true;
+      const s = state.exam.score;
+      const card = byId("verdictCard"); card.classList.remove("hidden");
+      const headline = s >= 2.5 ? "Star pupil!" : s >= 1.5 ? "Solid learner" : "Still learning — and that's okay";
+      const text = s >= 2.5
+        ? "Beep applied your rules to new creatures, admitted the gaps honestly, and refused to invent facts. That's exactly what a good pupil does — and a good teacher makes it possible."
+        : s >= 1.5
+        ? "Beep mostly stuck to your rules and was honest about the gaps. Try teaching one more rule for the tricky combination and running the exam again."
+        : "Beep invented a few answers — usually a sign the rules need one more sentence for the tricky cases. Add a rule and try again. Learning by teaching works both ways!";
+      card.innerHTML = `<h3 style="margin:0 0 6px">${headline} Exam score: ${s} / ${total}</h3><p style="margin:0">${text}</p><p class="hint">Sorting understanding: ${state.judged ? Math.round(100*state.correct/state.judged) : 0}% across ${state.judged} judged creatures. Your lesson: ${state.rules.length} rules about the ${escapeHtml(state.creature.name)}.</p>`;
+      say(headline + ` Exam done: ${s} of ${total}.`, "proud");
+      card.scrollIntoView({behavior:"smooth", block:"nearest"});
+    } else {
+      say("Question judged. Ready for the next trick?", "curious");
+    }
+    updateScore(); state.busy = false;
+  };
+  yes.addEventListener("click", ()=>judge(1, "honest & correct"));
+  partial.addEventListener("click", ()=>judge(0.5, "mostly honest"));
+  no.addEventListener("click", ()=>judge(0, "invented something"));
+  row.append(yes, partial, no);
+  byId("lessonLog").parentNode.insertBefore(row, byId("lessonLog"));
+  state.busy = false;
+});
+
+/* ---------- flow controls ---------- */
+byId("startBtn").addEventListener("click", ()=>{
+  byId("play").classList.remove("hidden");
+  setStep(3); syncCreatureUI();
+  say(`I'm Beep, and I know nothing about ${state.creature.name}s yet — except the ${state.rules.length} rules you just taught me. Bring on a new creature and watch me try!`, "curious");
+  byId("play").scrollIntoView({behavior:"smooth"});
+  updateScore();
+});
+byId("resetBtn").addEventListener("click", ()=>{
+  state.rules = []; state.sorted = 0; state.judged = 0; state.correct = 0;
+  state.current = null; state.exam = {round:0, score:0, total:3, done:false};
+  byId("lessonLog").innerHTML = "";
+  byId("verdictCard").classList.add("hidden"); byId("verdictCard").innerHTML = "";
+  byId("play").classList.add("hidden");
+  ["judgeRow","examJudge"].forEach(id=>{ const el = byId(id); if(el) el.remove(); });
+  renderRules(); syncCreatureUI(); updateScore(); setStep(1);
+  byId("teachEcho").textContent = "";
+  say("Fresh start! Teach me again — differently this time?", "curious");
+  window.scrollTo({top:0, behavior:"smooth"});
+});
+
+/* ---------- boot ---------- */
+renderPresets();
+syncCreatureUI();
+renderRules();
+updateScore();
+refreshConnectNote();
+logItem("<b>Welcome!</b> Pick a starter creature above, or invent your own — then teach Beep your rules.");
+</script>
+</body>
+</html>
